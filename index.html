@@ -612,7 +612,7 @@ footer .bot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;p
     <div class="ghost disp" aria-hidden="true">SSW</div>
     <div class="kick pk">Drop 01 — Shop</div>
     <h1 class="disp"><span id="spH">Abbigliamento</span></h1>
-    <p>Felpe, pantaloni e gadget SSW. Scegli una categoria e filtra per taglia o colore.</p>
+    <p>Felpe, giacche, pantaloni e gadget SSW. Scegli una categoria e filtra per taglia o colore.</p>
   </div>
   <div class="flt"><div class="wrap in">
     <div class="cats" id="spCats" role="toolbar" aria-label="Categorie"></div>
@@ -652,7 +652,7 @@ footer .bot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;p
         <div class="lbl"><span>Colore<b id="pdColSel" style="font-weight:700;letter-spacing:.06em;text-transform:none;color:#777;margin-left:8px"></b></span></div>
         <div class="sizes cols" id="pdCols"></div>
       </div>
-      <div class="lbl"><span>Taglia</span><a href="#" id="guide">Guida alle taglie</a></div>
+      <div class="lbl" id="pdSzLbl"><span>Taglia</span><a href="#" id="guide">Guida alle taglie</a></div>
       <div class="sizes" id="pdSizes"></div>
       <button class="bmain" id="pdAdd" disabled>Seleziona una taglia</button>
       <div class="note" id="pdNote"></div>
@@ -808,6 +808,10 @@ const byUid = uid => P.find(p => p.uid === uid);
 // variante = colore + taglia. Le varianti senza colore (capi vecchi o demo) valgono per tutti i colori
 const sizeOf = (p, size, col) => p && (p.sizes.find(s => s.size === size && s.color && s.color === col) || p.sizes.find(s => s.size === size && !s.color));
 const sizeNames = p => [...new Set(p.sizes.map(s => s.size))];
+// taglia unica (cappelli, accessori…): niente scelta della taglia, si sceglie solo il colore
+const UNI = /^(unica|taglia unica|tu|u|os|one ?size)$/i;
+const isUni = p => { const z = sizeNames(p); return z.length === 1 && UNI.test(z[0]); };
+const szTxt = z => UNI.test(String(z)) ? 'Taglia unica' : 'Taglia ' + z;
 // pezzi rimasti di una taglia: per un colore preciso, oppure il massimo tra i colori se il colore non è ancora scelto
 const stockOf = (p, size, col) => {
   if (col != null) { const v = sizeOf(p, size, col); return v ? v.stock : 0; }
@@ -900,11 +904,13 @@ new IntersectionObserver((es, o) => {
    Si apre dal bottone dell'hero (e da tutti i link "#shop"): capi e gadget a coppie,
    raggruppati per categoria e filtrabili per categoria, taglia, colore e disponibilità.
    La categoria arriva dall'admin (campo "Categoria"); se manca la indovina dal nome. */
-const CATS = ['Felpe', 'T-shirt', 'Pantaloni', 'Set', 'Accessori', 'Gadget'];
+const CATS = ['Felpe', 'Giacche', 'Smanicati', 'T-shirt', 'Pantaloni', 'Set', 'Accessori', 'Gadget'];
 const SZO = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'UNICA', 'TU'];
 function guessCat(n) {
   n = String(n || '').toLowerCase();
   if (/\bset\b|completo/.test(n)) return 'Set';
+  if (/smanicat|gilet|\bvest\b/.test(n)) return 'Smanicati';
+  if (/giacc|giubbott|jacket|bomber|piumin|parka|windbreaker|k-?way/.test(n)) return 'Giacche';
   if (/hoodie|felpa|crewneck|zip/.test(n)) return 'Felpe';
   if (/t-?shirt|\btee\b|maglia|maglietta|canotta|polo/.test(n)) return 'T-shirt';
   if (/cargo|pantalon|jogger|short|jeans|tuta/.test(n)) return 'Pantaloni';
@@ -1189,7 +1195,7 @@ function orderDone(d, num, snap) {
     <div class="rcp">
       <h4>Il tuo ordine</h4>
       ${snap.lines.map(l => `<div class="ci">${pic(l, 'th')}
-        <div><div class="nm">${esc(l.name)}</div><div class="mt">${esc(l.col)} · Taglia ${esc(l.size)}</div><div class="q">Quantità: ${l.q}</div></div>
+        <div><div class="nm">${esc(l.name)}</div><div class="mt">${esc(l.col)} · ${esc(szTxt(l.size))}</div><div class="q">Quantità: ${l.q}</div></div>
         <div class="pr">${eur(l.price * l.q)}</div></div>`).join('')}
       <div class="r t"><span>Totale pagato</span><span>${eur(snap.tot)}</span></div>
       <h4>Spedizione</h4>
@@ -1222,7 +1228,7 @@ function mountPP() {
           purchase_units: [{
             description: 'Ordine SSW Motorsport',
             amount: { ...EUR(t.tot), breakdown: { item_total: EUR(t.sub), shipping: EUR(t.ship) } },
-            items: cart.map(l => { const p = byUid(l.uid); return { name: (p.name + ' ' + lineCol(l) + ' · Taglia ' + l.size).slice(0, 127), unit_amount: EUR(p.price), quantity: String(l.q), category: 'PHYSICAL_GOODS' }; })
+            items: cart.map(l => { const p = byUid(l.uid); return { name: (p.name + ' ' + lineCol(l) + ' · ' + szTxt(l.size)).slice(0, 127), unit_amount: EUR(p.price), quantity: String(l.q), category: 'PHYSICAL_GOODS' }; })
           }]
         });
       });
@@ -1277,14 +1283,15 @@ let cur = null, sel = null, selCol = null;
 function pdBtn() {
   const p = byUid(cur), many = colsOf(p).length > 1, b = $('pdAdd');
   if (soldOut(p)) { b.disabled = true; b.textContent = 'Esaurito'; return; }
-  const miss = [many && !selCol ? 'un colore' : '', !sel ? 'una taglia' : ''].filter(Boolean);
+  const miss = [many && !selCol ? 'un colore' : '', !sel ? (isUni(p) ? '' : 'una taglia') : ''].filter(Boolean);
   b.disabled = !!miss.length;
   b.textContent = miss.length ? 'Seleziona ' + miss.join(' e ') : 'Aggiungi al carrello — ' + eur(p.price);
 }
 function openPD(uid) {
   const p = byUid(uid); if (!p) return;
-  cur = uid; sel = null;
+  cur = uid; sel = isUni(p) ? sizeNames(p)[0] : null;
   const cs = colsOf(p); selCol = cs.length === 1 ? cs[0] : (cs.length ? null : '');
+  $('pdSzLbl').hidden = $('pdSizes').hidden = isUni(p);
   const out = soldOut(p);
   $('pdName').textContent = p.name;
   $('pdCol').textContent = cs.length > 1 ? 'Disponibile in ' + cs.length + ' colori' : p.col;
@@ -1327,7 +1334,7 @@ $('pdCols').addEventListener('click', e => {
   selCol = b.dataset.c;
   $('pdCols').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
   $('pdColSel').textContent = selCol;
-  if (sel && stockOf(byUid(cur), sel, selCol) === 0) sel = null;   // la taglia scelta non c'è in questo colore
+  if (sel && !isUni(byUid(cur)) && stockOf(byUid(cur), sel, selCol) === 0) sel = null;   // la taglia scelta non c'è in questo colore
   drawPDSizes(); pdBtn(); pdLeft();
 });
 const closePD = () => { $('pd').classList.remove('open'); relock(); };
