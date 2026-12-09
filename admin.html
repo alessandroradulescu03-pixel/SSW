@@ -197,8 +197,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#000}
       <div class="card">
         <label class="f"><span>Nome</span><input type="text" id="eName" maxlength="80" placeholder="Hoodie Oversize"></label>
         <div class="f colf">
-          <span class="lbl">Colori (puoi sceglierne più di uno)</span>
+          <span class="lbl">Colori</span>
+          <label class="uni"><input type="checkbox" id="eColOn"> <b>Con i colori</b> <small>lascia vuoto se il capo esce in un colore solo: sul sito non compare nessuna scelta di colore</small></label>
           <input type="hidden" id="eColor">
+          <div id="eColBox">
           <div class="cols" id="eCols"></div>
           <div class="colnew">
             <i class="dot unk" id="eColDot"></i>
@@ -206,6 +208,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#000}
             <button type="button" class="btn gh sm" id="eColAdd">Aggiungi</button>
           </div>
           <div class="colhint" id="eColHint"></div>
+          </div>
         </div>
         <div class="two">
           <label class="f"><span>Prezzo (€)</span><input type="number" id="ePrice" min="0" step="0.01" inputmode="decimal" placeholder="75"></label>
@@ -230,7 +233,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#000}
 
       <div class="card">
         <label class="f" style="margin-bottom:8px"><span>Taglie</span></label>
-        <label class="uni"><input type="checkbox" id="eUni"> <b>Taglia unica</b> <small>cappelli, accessori, gadget: niente taglie, solo i pezzi</small></label>
+        <label class="uni"><input type="checkbox" id="eSzOn"> <b>Con le taglie</b> <small>togli la spunta per cappelli, accessori, gadget o capi senza taglie: inserisci solo i pezzi</small></label>
         <div id="eSzBox">
           <div id="eSizes"></div>
           <button class="btn gh sm" id="eAddSize">+ Aggiungi taglia</button>
@@ -467,7 +470,8 @@ function openEdit(p) {
   $('ePos').value = p ? p.position : products.length + 1;
   $('eActive').checked = p ? p.active : true;
   $('eDel').hidden = !p; $('eMsg').textContent = ''; $('eImgMsg').textContent = '';
-  $('eUni').checked = sizes.length === 1 && UNI.test(sizes[0].size);
+  $('eSzOn').checked = !(sizes.length === 1 && UNI.test(sizes[0].size));
+  colsOff = []; $('eColOn').checked = cols.length > 0; colView();
   uniView();
   drawImgs(); drawSizes();
   $('tProducts').hidden = true; $('tEdit').hidden = false; scrollTo(0, 0);
@@ -510,6 +514,22 @@ $('eCols').addEventListener('click', e => {
   const c = b.dataset.c, i = cols.findIndex(x => colSame(x, c));
   if (i >= 0) cols.splice(i, 1); else cols.push(c);
   colDraw(); colSync();
+});
+// colori sì / no
+let colsOff = [];   // colori scelti prima di togliere la spunta, per ritrovarli se la rimetti
+function colView() { $('eColBox').hidden = !$('eColOn').checked; }
+$('eColOn').addEventListener('change', () => {
+  if (!ed) return;
+  const move = (from, to) => ed.sizes.forEach(s => { const v = ed.stock[stKey(from, s.k)]; if (v != null && v !== '') ed.stock[stKey(to, s.k)] = v; });
+  if ($('eColOn').checked) {
+    cols = colsOff.length ? colsOff : [];
+    if (cols.length) move('', cols[0]);
+  } else {
+    colsOff = cols.slice();
+    if (cols.length) move(cols[0], '');
+    cols = [];
+  }
+  colView(); colDraw(); colSync();
 });
 $('eColIn').addEventListener('input', colPreview);
 $('eColIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); colAdd(); } });
@@ -600,12 +620,12 @@ $('eStock').addEventListener('input', e => {
 // taglia unica: una sola "taglia" UNICA, si inseriscono solo i pezzi (per colore)
 const UNI = /^(unica|taglia unica|tu|u|os|one ?size)$/i;
 function uniView() {
-  const on = $('eUni').checked;
+  const on = !$('eSzOn').checked;
   $('eSzBox').hidden = on;
   $('eStockLbl').textContent = on ? 'Pezzi disponibili' + (cols.length > 1 ? ' per colore' : '') : 'Pezzi disponibili per colore e taglia';
 }
-$('eUni').addEventListener('change', () => {
-  if ($('eUni').checked) {
+$('eSzOn').addEventListener('change', () => {
+  if (!$('eSzOn').checked) {
     // tiene i pezzi già scritti nella prima taglia, così non si perde niente
     const k = ed.sizes[0] ? ed.sizes[0].k : 's' + (++szN);
     ed.sizes = [{ k, size: 'UNICA' }];
@@ -622,7 +642,7 @@ $('eSave').addEventListener('click', async () => {
   if (!name) return bad('Manca il nome.');
   if (!(price >= 0)) return bad('Manca il prezzo.');
   const sizes = ed.sizes.map(s => ({ k: s.k, size: String(s.size).trim().toUpperCase() })).filter(s => s.size);
-  if (!sizes.length) return bad('Inserisci almeno una taglia (oppure spunta "Taglia unica").');
+  if (!sizes.length) return bad('Inserisci almeno una taglia (oppure togli la spunta "Con le taglie").');
   if (new Set(sizes.map(s => s.size)).size !== sizes.length) return bad('C\'è una taglia ripetuta due volte.');
 
   $('eSave').disabled = true; msg.className = 'msg'; msg.textContent = 'Salvo…';
